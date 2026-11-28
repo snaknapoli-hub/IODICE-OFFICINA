@@ -1,0 +1,10 @@
+# Branch gh-pages: contiene solo l'app già compilata e verificata su develop. Nessuna pipeline da eseguire.
+version: 2.1
+jobs:
+  niente:
+    docker: [{ image: cimg/base:stable }]
+    resource_class: small
+    steps: [{ run: echo "gh-pages: solo file statici" }]
+workflows:
+  pagine:
+    jobs: [niente]
