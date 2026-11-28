@@ -2,7 +2,7 @@
 // Le richieste all'API passano sempre dalla rete.
 const VERSIONE = '__BUILD_ID__';
 const CACHE = 'officina-iodice-' + VERSIONE;
-const FILE = ['./', './index.html', './styles.css', './app.js', './config.js', './lib/sync.js', './lib/core/money.js', './lib/core/domain.js',
+const FILE = ['./', './index.html', './styles.css', './app.js', './config.js', './lib/sync.js', './lib/diretto.js', './lib/core/money.js', './lib/core/domain.js',
   './manifest.webmanifest', './icons/logo.jpg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

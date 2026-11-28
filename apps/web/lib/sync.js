@@ -4,9 +4,12 @@
  * Regola: una modifica è "salvata" solo quando il server la conferma; fino ad allora è "in attesa".
  */
 import { parseEuroToCents, centsToInput } from './core/money.js';
+import { richiestaDiretta } from './diretto.js';
 
 const CFG = /** @type {any} */ (globalThis).OFFICINA_CONFIG || {};
 const API = String(CFG.apiBase || '').replace(/\/$/, '');
+/** Con supabaseUrl e supabaseKey l'app parla direttamente con Supabase (GitHub Pages); altrimenti passa dal Worker. */
+const DIRETTO = CFG.supabaseUrl && CFG.supabaseKey ? { supabaseUrl: String(CFG.supabaseUrl), supabaseKey: String(CFG.supabaseKey) } : null;
 const K_SESSIONE = 'oi_sessione_v3';
 const K_CACHE = 'oi_cache_v3';
 const K_CODA = 'oi_coda_v3';
@@ -119,7 +122,7 @@ export class Archivio {
     if (init.body) h.set('Content-Type', 'application/json');
     if (this.sessione) h.set('Authorization', `Bearer ${this.sessione.access_token}`);
     let r;
-    try { r = await fetch(API + path, { ...init, headers: h }); }
+    try { r = DIRETTO ? await richiestaDiretta(DIRETTO, path, init, this.sessione?.access_token || null) : await fetch(API + path, { ...init, headers: h }); }
     catch { this.online = false; throw new ErroreApi('Nessuna connessione', 0); }
     this.online = true;
     if (r.status === 401 && riprova && this.sessione && !path.startsWith('/api/auth/')) {
@@ -158,7 +161,7 @@ export class Archivio {
   /** @param {boolean} [scaduta] */
   esci(scaduta = false) {
     const s = this.sessione;
-    if (s && !scaduta) fetch(API + '/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${s.access_token}` } }).catch(() => {});
+    if (s && !scaduta) (DIRETTO ? richiestaDiretta(DIRETTO, '/api/auth/logout', { method: 'POST' }, s.access_token) : fetch(API + '/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${s.access_token}` } })).catch(() => {});
     this.sessione = null;
     localStorage.removeItem(K_SESSIONE);
     if (!scaduta || !this.coda.length) { localStorage.removeItem(K_CACHE); localStorage.removeItem(K_CODA); this.coda = []; this.server = null; }

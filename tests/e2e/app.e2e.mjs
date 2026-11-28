@@ -9,12 +9,14 @@ import { avviaGateway, avviaApp, PASSWORD } from './stack.mjs';
 // @ts-ignore: in CI playwright è una dipendenza di sviluppo; in locale si usa PLAYWRIGHT_PATH
 try { pw = await import('playwright'); } catch { pw = await import(process.env.PLAYWRIGHT_PATH || '/opt/npm-tools/node_modules/playwright/index.mjs'); }
 const DB = /** @type {string} */ (process.env.DATABASE_URL);
+/** Modalità diretta: l'app parla con Supabase senza Worker (GitHub Pages). */
+const DIRETTO = process.env.E2E_MODALITA === 'diretto';
 const q = (/** @type {string} */ sql) => execFileSync('psql', [DB, '-X', '-At', '-c', sql], { encoding: 'utf8' }).trim();
 
 /** @type {any} */ let browser; /** @type {any} */ let gw; /** @type {any} */ let app; let base = '';
 before(async () => {
   gw = await avviaGateway(DB);
-  app = await avviaApp(`http://127.0.0.1:${gw.address().port}`);
+  app = await avviaApp(`http://127.0.0.1:${gw.address().port}`, 'dist/web', DIRETTO);
   base = `http://127.0.0.1:${app.address().port}`;
   browser = await pw.chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
 });
@@ -159,4 +161,30 @@ test('titolare: elimina e annulla; riepilogo mensile del commerciante', async ()
   assert.equal(q(`select deleted_at is null from public.clienti where nome = 'Cliente Nuovo E2E'`), 't');
   assert.equal(q(`select count(*) from public.storico_modifiche where azione in ('SOFT_DELETE','RESTORE') and tabella = 'clienti'`), '2');
   await ctx.close();
+});
+
+test('titolare: crea l\'accesso di un meccanico; il meccanico non può crearne', async () => {
+  const { ctx, page, errori } = await accedi('titolare@esempio.test');
+  await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('[data-act="settings"]')).click());
+  await page.click('#sheetBody [data-act="utenti"]');
+  await page.waitForSelector('#sheetBody .list .card'); // elenco caricato: il modulo non verrà più ridisegnato
+  await page.fill('#nuovoUtente input[name="nome"]', 'Meccanico Nuovo');
+  await page.fill('#nuovoUtente input[name="email"]', 'nuovo@esempio.test');
+  await page.fill('#nuovoUtente input[name="password"]', 'password-lunga-1');
+  await page.click('#nuovoUtente button[type="submit"]');
+  await page.waitForFunction(() => /Accesso creato/.test(document.querySelector('#toast')?.textContent || ''));
+  assert.equal(q(`select ruolo || ':' || vede_economia from public.profili p join auth.users u on u.id = p.user_id where u.email = 'nuovo@esempio.test'`), 'meccanico:false');
+  assert.deepEqual(errori, []);
+  await ctx.close();
+
+  const m = await accedi('meccanico@esempio.test');
+  const esito = await m.page.evaluate(async () => {
+    const mod = await import(/** @type {string} */ ('./lib/sync.js')); // nel browser, relativo alla pagina
+    const a = new mod.Archivio({ onCambio() {}, onUscita() {}, onErrore() {} });
+    try { await a.creaUtente({ nome: 'Intruso', email: 'intruso@esempio.test', password: 'password-lunga-2', ruolo: 'titolare' }); return 'creato'; }
+    catch (e) { return String(/** @type {any} */ (e).status); }
+  });
+  assert.equal(esito, '403');
+  assert.equal(q(`select count(*) from auth.users where email = 'intruso@esempio.test'`), '0');
+  await m.ctx.close();
 });

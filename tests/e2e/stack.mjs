@@ -1,6 +1,7 @@
 // @ts-check
 // Ambiente di prova completo in locale, SOLO dati sintetici:
-//   browser → app (dist/web) → Worker reale (apps/api) → finto gateway Supabase → PostgreSQL reale con RLS.
+//   modalità worker:  browser → app (dist/web) → Worker reale (apps/api) → finto gateway Supabase → PostgreSQL reale con RLS.
+//   modalità diretta: browser → app (dist/web, come su GitHub Pages) → finto gateway Supabase (altra origine, CORS) → PostgreSQL.
 // Il gateway imita le poche chiamate usate (auth, rpc, profili) e esegue tutto come ruolo "authenticated"
 // con l'utente del token, così valgono le stesse regole di sicurezza di Supabase.
 import http from 'node:http';
@@ -30,7 +31,13 @@ export function avviaGateway(dbUrl) {
     let body = '';
     for await (const c of req) body += c;
     const url = new URL(req.url || '/', 'http://x');
-    const send = (/** @type {number} */ s, /** @type {unknown} */ o) => { res.writeHead(s, { 'Content-Type': 'application/json' }); res.end(typeof o === 'string' ? o : JSON.stringify(o)); };
+    // CORS come Supabase: il browser in modalità diretta chiama da un'altra origine.
+    const cors = req.headers.origin ? { 'Access-Control-Allow-Origin': String(req.headers.origin), 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, prefer, x-client-info', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS' } : {};
+    const send = (/** @type {number} */ s, /** @type {unknown} */ o) => { res.writeHead(s, { 'Content-Type': 'application/json', ...cors }); res.end(typeof o === 'string' ? o : JSON.stringify(o)); };
+    if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
+    // Come Supabase: senza chiave pubblica (apikey) nessuna risposta.
+    if (!req.headers.apikey) return send(401, { message: 'No API key found in request' });
+    if (req.headers.origin && String(req.headers.apikey) !== 'anon-key-test') return send(401, { message: 'Chiave non valida dal browser' });
     const auth = String(req.headers.authorization || '').replace('Bearer ', '');
     const service = auth === 'service-key-test';
     const uid = auth.startsWith('tok.') ? auth.slice(4, 40) : null;
@@ -50,7 +57,19 @@ export function avviaGateway(dbUrl) {
     if (url.pathname === '/auth/v1/admin/users' && service) {
       const b = JSON.parse(body);
       const r = await psql(dbUrl, `insert into auth.users (id, email) values (gen_random_uuid(), ${dq(b.email)}) returning id`);
-      return r.ok ? send(200, { id: r.out, email: b.email }) : send(422, { msg: 'email già registrata' });
+      return r.ok ? send(200, { id: r.out.split('\n')[0], email: b.email }) : send(422, { msg: 'email già registrata' });
+    }
+    // Imita la Edge Function crea-utente: titolare attivo verificato, poi creazione con privilegi di servizio.
+    if (url.pathname === '/functions/v1/crea-utente' && req.method === 'POST') {
+      if (!uid) return send(401, { message: 'Accesso richiesto' });
+      const io = await psql(dbUrl, come(`select ruolo || ':' || attivo from public.profili where user_id = ${dq(uid)}`));
+      if (!io.ok || io.out.split('\n').pop() !== 'titolare:true') return send(403, { message: 'Solo il titolare può aggiungere utenti', code: 'PT403' });
+      const b = JSON.parse(body || '{}');
+      if (String(b.password || '').length < 10) return send(400, { message: 'Password di almeno 10 caratteri', code: 'PT400' });
+      const u = await psql(dbUrl, `insert into auth.users (id, email) values (gen_random_uuid(), ${dq(String(b.email).toLowerCase())}) returning id`);
+      if (!u.ok) return send(409, { message: 'Esiste già un utente con questa email', code: 'PT409' });
+      const r = await psql(dbUrl, `insert into public.profili (user_id, nome, ruolo, vede_economia) values (${dq(u.out.split('\n')[0])}, ${dq(b.nome)}, 'meccanico', ${b.vede_economia ? 'true' : 'false'}) returning to_jsonb(profili)`);
+      return r.ok ? send(201, r.out.split('\n')[0]) : send(400, { code: r.code, message: r.message });
     }
     const rpc = url.pathname.match(/^\/rest\/v1\/rpc\/([a-z_]+)$/);
     if (rpc) {
@@ -70,7 +89,7 @@ export function avviaGateway(dbUrl) {
       if (req.method === 'POST' && service) {
         const b = JSON.parse(body);
         const r = await psql(dbUrl, `insert into public.profili (user_id, nome, ruolo, vede_economia) values (${dq(b.user_id)}, ${dq(b.nome)}, ${dq(b.ruolo)}, ${b.vede_economia ? 'true' : 'false'}) returning to_jsonb(profili)`);
-        return r.ok ? send(201, `[${r.out}]`) : send(400, { code: r.code, message: r.message });
+        return r.ok ? send(201, `[${r.out.split('\n')[0]}]`) : send(400, { code: r.code, message: r.message });
       }
       if (req.method === 'GET') {
         const r = await psql(dbUrl, come(`select coalesce(jsonb_agg(jsonb_build_object('user_id', user_id, 'nome', nome, 'ruolo', ruolo, 'vede_economia', vede_economia, 'attivo', attivo) order by nome), '[]') from public.profili`));
@@ -89,11 +108,23 @@ export function avviaGateway(dbUrl) {
   return new Promise((r) => server.listen(0, '127.0.0.1', () => r(server)));
 }
 
-/** @param {string} supabaseUrl @param {string} [root] */
-export function avviaApp(supabaseUrl, root = 'dist/web') {
+/** @param {string} supabaseUrl @param {string} [root] @param {boolean} [diretto] app come su GitHub Pages, senza Worker */
+export function avviaApp(supabaseUrl, root = 'dist/web', diretto = false) {
   const env = { SUPABASE_URL: supabaseUrl, SUPABASE_ANON_KEY: 'anon-key-test', SUPABASE_SERVICE_ROLE_KEY: 'service-key-test', ALLOWED_ORIGINS: '', ENVIRONMENT: 'e2e' };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
+    if (diretto && url.pathname === '/config.js') {
+      res.writeHead(200, { 'Content-Type': 'text/javascript' });
+      res.end(`window.OFFICINA_CONFIG = ${JSON.stringify({ supabaseUrl, supabaseKey: 'anon-key-test', build: 'e2e' })};`);
+      return;
+    }
+    if (diretto && url.pathname.startsWith('/api/')) { res.writeHead(404); res.end(); return; }
+    if (diretto && (url.pathname === '/' || url.pathname === '/index.html')) {
+      // Stessa CSP della build per GitHub Pages: connect-src con l'indirizzo di Supabase.
+      res.writeHead(200, { 'Content-Type': MIME['.html'] });
+      res.end(readFileSync(join(root, 'index.html'), 'utf8').replace("connect-src 'self'", `connect-src 'self' ${supabaseUrl}`));
+      return;
+    }
     if (url.pathname.startsWith('/api/')) {
       let body = '';
       for await (const c of req) body += c;
