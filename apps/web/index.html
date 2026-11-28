@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' __API_ORIGIN__; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b2552">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Officina Iodice">
+<title>Officina Iodice – Gestionale</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script src="config.js"></script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<section id="login" class="login" hidden>
+  <form id="loginForm" class="lcard" autocomplete="on">
+    <img src="icons/logo.jpg" alt="Logo Officina Iodice" width="88" height="88">
+    <h1>Officina Iodice</h1>
+    <p class="muted">Accedi per usare il gestionale</p>
+    <label>Email<input id="loginEmail" type="email" autocomplete="username" required></label>
+    <label>Password<input id="loginPwd" type="password" autocomplete="current-password" required></label>
+    <div id="loginErr" class="err" hidden></div>
+    <button id="loginBtn" class="btn primary" type="submit">Accedi</button>
+    <p class="note">Gli accessi li crea il titolare da Impostazioni → Utenti e permessi.</p>
+  </form>
+</section>
+<div id="appwrap" hidden>
+<aside class="side">
+  <div class="logo"><img src="icons/logo.jpg" alt="Logo Officina Iodice"><div><b id="sideName">IODICE</b><small>OFFICINA · GESTIONALE</small></div></div>
+  <div class="lbl">MENU PRINCIPALE</div>
+  <div id="sidenav"></div>
+  <div class="sfoot"><i id="sdot"></i><span id="smode">Connessione…</span><small id="smode2"></small></div>
+</aside>
+<div class="content">
+  <header class="top">
+    <div><img class="mlogo" src="icons/logo.jpg" alt=""><div style="min-width:0"><div class="crumb"><span id="crumbName" style="margin:0;color:inherit">OFFICINA IODICE</span><span>/</span><b id="crumbPage" style="color:#5a6b85"></b></div><h1 id="ptitle">Panoramica</h1></div></div>
+    <div class="topact"><span class="pill" id="modePill">…</span><button class="icon mgear" data-act="settings" aria-label="Impostazioni"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button><button class="btn primary" id="topBtn" data-act="fab"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span class="tl" id="topLbl">Nuovo cliente</span></button></div>
+  </header>
+  <div id="banner" hidden></div>
+  <main id="main"><div class="loading">Caricamento…</div></main>
+  <div class="pfoot" id="pfoot"></div>
+</div>
+<nav class="bnav"><div class="in" id="bnav"></div></nav>
+<div id="scrim" hidden data-act="close-sheet"></div>
+<section id="sheet" hidden role="dialog" aria-modal="true">
+  <div class="shead"><h2 id="sheetTitle"></h2><button class="icon" data-act="close-sheet" aria-label="Chiudi">✕</button></div>
+  <div id="sheetBody"></div>
+</section>
+<div id="toast" hidden></div>
+</div>
+</body>
+</html>

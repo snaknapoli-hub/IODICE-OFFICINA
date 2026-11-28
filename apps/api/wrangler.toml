@@ -1,0 +1,50 @@
+# Officina Iodice – API su Cloudflare Workers (piano gratuito).
+# I valori segreti NON vanno qui: si impostano con
+#   npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY --env produzione
+name = "officina-iodice-api"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+# ---------- Test (staging) ----------
+[env.test]
+name = "officina-iodice-api-test"
+workers_dev = true
+vars = { ENVIRONMENT = "test", SUPABASE_URL = "https://kmkgfahqqvewupcqtnvl.supabase.co", ALLOWED_ORIGINS = "https://test.officina-iodice.pages.dev,http://localhost:8788" }
+# SUPABASE_ANON_KEY e SUPABASE_SERVICE_ROLE_KEY: wrangler secret put ... --env test
+
+[[env.test.ratelimits]]
+name = "RL_LOGIN"
+namespace_id = "2001"
+  [env.test.ratelimits.simple]
+  limit = 10
+  period = 60
+
+[[env.test.ratelimits]]
+name = "RL_API"
+namespace_id = "2002"
+  [env.test.ratelimits.simple]
+  limit = 240
+  period = 60
+
+# ---------- Produzione ----------
+[env.produzione]
+name = "officina-iodice-api"
+workers_dev = true
+# Con un dominio proprio su Cloudflare, sostituire workers_dev con:
+# routes = [{ pattern = "app.DOMINIO.it/api/*", zone_name = "DOMINIO.it" }]
+vars = { ENVIRONMENT = "produzione", SUPABASE_URL = "https://SOSTITUIRE-progetto-prod.supabase.co", ALLOWED_ORIGINS = "https://officina-iodice.pages.dev" }
+
+[[env.produzione.ratelimits]]
+name = "RL_LOGIN"
+namespace_id = "1001"
+  [env.produzione.ratelimits.simple]
+  limit = 10
+  period = 60
+
+[[env.produzione.ratelimits]]
+name = "RL_API"
+namespace_id = "1002"
+  [env.produzione.ratelimits.simple]
+  limit = 240
+  period = 60

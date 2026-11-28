@@ -1,0 +1,7 @@
+title = "Officina Iodice"
+[extend]
+useDefault = true
+[allowlist]
+description = "Valori finti usati solo nei test"
+regexes = ['''eyJhbGciOiJIUzI1NiJ9\.utente\.firma-di-prova''', '''tok\.[0-9a-f-]{36}\.x+''', '''chiave-segreta-servizio''', '''service-key-test''', '''anon-key-test''', '''password-di-prova''', '''passwordlunga1''']
+paths = ['''tests/fixtures/''']

@@ -1,0 +1,65 @@
+# Regole Semgrep di Officina Iodice (locali: non serve il registro online).
+rules:
+  - id: chiave-servizio-supabase-nel-frontend
+    languages: [regex]
+    pattern-regex: (SUPABASE_SERVICE_ROLE_KEY|service_role)
+    paths:
+      include: ["apps/web/**"]
+    message: La chiave di servizio di Supabase non deve mai comparire nell'app (solo nel Worker, come segreto).
+    severity: ERROR
+
+  - id: token-jwt-nel-codice
+    languages: [regex]
+    pattern-regex: eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}
+    paths:
+      exclude: ["tests/**"]
+    message: Sembra un token JWT scritto nel codice. Le chiavi vanno nei segreti di Cloudflare o nei contesti CircleCI.
+    severity: ERROR
+
+  - id: eval-o-function
+    languages: [javascript]
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+    message: eval e new Function permettono di eseguire codice arbitrario.
+    severity: ERROR
+
+  - id: document-write
+    languages: [javascript]
+    pattern: document.write(...)
+    message: document.write può inserire codice non controllato nella pagina.
+    severity: ERROR
+
+  - id: timer-con-stringa
+    languages: [javascript]
+    pattern-either:
+      - pattern: setTimeout("...", ...)
+      - pattern: setInterval("...", ...)
+    message: Un timer con una stringa equivale a eval.
+    severity: ERROR
+
+  - id: richiesta-http-non-sicura
+    languages: [regex]
+    pattern-regex: fetch\(\s*['"`]http://(?!localhost|127\.0\.0\.1)
+    paths:
+      exclude: ["tests/**"]
+    message: Le richieste devono usare HTTPS.
+    severity: ERROR
+
+  - id: comando-shell-con-testo-composto
+    languages: [javascript]
+    pattern-either:
+      - pattern: $CP.exec(`...${$X}...`, ...)
+      - pattern: $CP.execSync(`...${$X}...`, ...)
+    message: Comando di shell costruito con testo variabile. Usare execFile con argomenti separati.
+    severity: ERROR
+
+  - id: cors-aperto-a-tutti
+    languages: [javascript]
+    pattern-either:
+      - pattern: |
+          $H['Access-Control-Allow-Origin'] = '*'
+      - pattern: |
+          {'Access-Control-Allow-Origin': '*'}
+    message: CORS deve essere limitato ai domini autorizzati.
+    severity: ERROR

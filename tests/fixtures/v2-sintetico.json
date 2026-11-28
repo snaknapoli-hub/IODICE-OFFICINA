@@ -1,0 +1,32 @@
+{
+  "source": "DATI SINTETICI per test – nessun dato reale",
+  "collections": {
+    "clienti": [
+      {"id":"cliA00000001","nome":"Mario Prova","telefono":"+39 333 1112222","creato":"2026-11-01"},
+      {"id":"cliB00000002","nome":"Autosalone Esempio","referente":"Luca","telefono":"","tipo":"commerciante","creato":"2026-11-02"},
+      {"id":"cliC00000003","nome":"Anna O'Brien","telefono":""}
+    ],
+    "veicoli": [
+      {"id":"veiA00000001","clienteId":"cliA00000001","targa":"AA111AA","marca":"Fiat","modello":"Panda","km":"85.000","revisione":"2026-12-10"},
+      {"id":"veiB00000002","clienteId":"cliB00000002","targa":"BB 222 BB","marca":"Opel","modello":"Corsa","km":"120000"},
+      {"id":"veiB00000003","clienteId":"cliB00000002","targa":"CC333CC","marca":"VW","modello":"Golf"},
+      {"id":"veiC00000004","clienteId":"cliC00000003","targa":"TARGAESTERA1","km":""}
+    ],
+    "lavori": [
+      {"id":"lavA00000001","clienteId":"cliA00000001","veicoloId":"veiA00000001","descrizione":"Tagliando\nOlio 5W30","importo":"1.234,56","km":"85000","pagato":true,"stato":"consegnato","dataIngresso":"2026-11-03","dataConsegna":"2026-11-04"},
+      {"id":"lavB00000002","clienteId":"cliB00000002","veicoloId":"veiB00000002","descrizione":"Freni","importo":"90","km":"120000","pagato":false,"stato":"consegnato","dataIngresso":"2026-11-05","dataConsegna":"2026-11-05"},
+      {"id":"lavB00000003","clienteId":"cliB00000002","veicoloId":"veiB00000003","descrizione":"Frizione","importo":"450,50","pagato":false,"stato":"lavorazione","dataIngresso":"2026-11-20"},
+      {"id":"lavC00000004","clienteId":"cliC00000003","veicoloId":"veiC00000004","descrizione":"Diagnosi","importo":"","pagato":false,"stato":"consegnato","dataIngresso":"2026-11-21"}
+    ],
+    "preventivi": [
+      {"id":"preA00000001","numero":"2026-007","clienteId":"cliA00000001","veicoloId":"veiA00000001","data":"2026-11-02","stato":"accettato","sconto":"","iva":"22",
+       "righe":[{"tipo":"ricambio","descr":"Kit pastiglie","qta":"1","prezzo":"40"},{"tipo":"manodopera","descr":"Montaggio","qta":"1,5","prezzo":"45"}],"lavoroId":"lavA00000001"}
+    ],
+    "appuntamenti": [
+      {"id":"appA00000001","clienteId":"cliA00000001","veicoloId":"veiA00000001","data":"2026-12-01","ora":"09:30","durata":"60","motivo":"Gomme","stato":"programmato"}
+    ],
+    "impostazioni": [
+      {"id":"officina","nome":"Officina Prova","telefono":"000","tariffa":"45","iva":"22"}
+    ]
+  }
+}

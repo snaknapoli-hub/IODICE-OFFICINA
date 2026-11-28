@@ -1,0 +1,25 @@
+{
+  "name": "officina-iodice",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Gestionale Officina Iodice: PWA su Cloudflare Pages, API su Cloudflare Workers, dati su Supabase",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "core": "node -e \"import('node:fs').then(f=>{f.mkdirSync('apps/web/lib/core',{recursive:true});for(const x of ['money.js','domain.js'])f.copyFileSync('packages/core/'+x,'apps/web/lib/core/'+x)})\"",
+    "check": "npm run core && tsc -p tsconfig.json && node --check apps/web/app.js",
+    "test:unit": "node --test tests/unit/*.test.mjs",
+    "test:db": "bash scripts/db-test.sh",
+    "test:e2e": "bash tests/e2e/run.sh",
+    "build:web": "npm run core && node scripts/build-web.mjs",
+    "build:api": "wrangler deploy --dry-run --outdir dist/api --config apps/api/wrangler.toml --env produzione",
+    "migra:v2": "node scripts/migrate-v2.mjs",
+    "verifica:migrazione": "node scripts/verify-migration.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "playwright": "^1.50.0",
+    "typescript": ">=5.7.0 <7",
+    "wrangler": "^4.0.0"
+  }
+}

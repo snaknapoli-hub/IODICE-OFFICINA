@@ -1,0 +1,14 @@
+node_modules/
+dist/
+apps/web/lib/core/
+.wrangler/
+.env
+.env.*
+*.dev.vars
+.dev.vars
+# Mai nel repository: esportazioni e backup con dati reali dei clienti
+backup/
+*.backup.json
+export-v2-*.json
+import-reale-*.sql
+officina-iodice-backup-*.json

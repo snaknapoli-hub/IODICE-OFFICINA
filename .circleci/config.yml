@@ -1,0 +1,216 @@
+# Officina Iodice – CircleCI (piano gratuito).
+# Ogni push: controlli in parallelo. Branch "develop": pubblicazione nell'ambiente di TEST.
+# Branch "main": pubblicazione in PRODUZIONE solo dopo tutti i controlli e l'approvazione manuale.
+#
+# Contesti da creare in CircleCI (Organization Settings → Contexts):
+#   officina-test        CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SUPABASE_DB_URL, API_BASE
+#   officina-produzione  CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SUPABASE_DB_URL, API_BASE
+version: 2.1
+
+parameters:
+  backup:
+    type: boolean
+    default: false
+
+executors:
+  node:
+    docker:
+      - image: cimg/node:22.12
+    resource_class: small
+  node-db:
+    docker:
+      - image: cimg/node:22.12
+      - image: cimg/postgres:16.4
+        environment:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: officina
+    resource_class: medium
+    environment:
+      DATABASE_URL: postgresql://postgres:ci@localhost:5432/officina
+
+commands:
+  installa:
+    steps:
+      - checkout
+      - run:
+          name: Verifica presenza package-lock.json
+          command: |
+            test -f package-lock.json || { echo "Manca package-lock.json - esegui 'npm install' in locale e fai commit del file"; exit 1; }
+      - restore_cache:
+          keys:
+            - npm-v1-{{ checksum "package-lock.json" }}
+      - run:
+          name: 1. Installa e verifica le dipendenze (versioni bloccate)
+          command: npm ci --no-audit --no-fund
+      - save_cache:
+          key: npm-v1-{{ checksum "package-lock.json" }}
+          paths: [~/.npm]
+  psql:
+    steps:
+      - run:
+          name: Client PostgreSQL
+          command: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null
+      - run:
+          name: Attendi il database
+          command: for i in $(seq 1 30); do pg_isready -h localhost -U postgres && exit 0; sleep 1; done; exit 1
+
+jobs:
+  # Genera package-lock.json se manca (una sola volta): il file va poi messo nel repository.
+  lockfile:
+    executor: node
+    steps:
+      - checkout
+      - run:
+          name: Genera package-lock.json (solo se manca)
+          command: |
+            mkdir -p /tmp/lock
+            if [ -f package-lock.json ]; then echo "package-lock.json presente: niente da fare"; else npm install --package-lock-only --no-audit --no-fund && cp package-lock.json /tmp/lock/; fi
+      - store_artifacts: { path: /tmp/lock, destination: lockfile }
+
+  qualita:
+    executor: node
+    steps:
+      - installa
+      - run: { name: "2. Controllo JavaScript/TypeScript", command: npm run check }
+      - run: { name: "4. Test unitari (importi, totali, migrazione, API)", command: npm run test:unit }
+      - run: { name: "3. Build frontend", command: npm run build:web }
+      - run: { name: "3. Build Worker (senza pubblicare)", command: npm run build:api }
+      - persist_to_workspace: { root: ., paths: [dist] }
+
+  database:
+    executor: node-db
+    steps:
+      - installa
+      - psql
+      - run:
+          name: "7. Migrazioni Supabase, Row Level Security, concorrenza e prova di importazione"
+          command: IMPORT_CHECK=tests/fixtures/v2-sintetico.json bash scripts/db-test.sh
+
+  e2e:
+    executor: node-db
+    steps:
+      - installa
+      - psql
+      - run: { name: Browser per i test, command: npx playwright install --with-deps chromium }
+      - run: { name: "5. Test delle operazioni principali nel browser", command: npm run test:e2e }
+
+  segreti:
+    docker:
+      - image: zricethezav/gitleaks:v8.21.2
+    resource_class: small
+    steps:
+      - checkout
+      - run: { name: "6. Gitleaks: nessuna credenziale nel codice", command: gitleaks detect --source . --config .gitleaks.toml --redact --verbose }
+
+  semgrep:
+    docker:
+      - image: cimg/python:3.12
+    resource_class: medium
+    steps:
+      - checkout
+      - run:
+          name: Installa Semgrep
+          command: pip install --quiet "semgrep>=1.99,<2"
+      - run:
+          name: "6. Semgrep: regole del progetto"
+          command: |
+            semgrep --version
+            c=0
+            semgrep scan --config .semgrep.yml --error --metrics=off --exclude=node_modules --exclude=dist > /tmp/semgrep.log 2>&1 || c=$?
+            tail -n 60 /tmp/semgrep.log
+            exit $c
+
+  osv:
+    docker:
+      - image: ghcr.io/google/osv-scanner:v1.9.1
+    resource_class: small
+    steps:
+      - checkout
+      - run: { name: "6. OSV-Scanner: vulnerabilità note nelle dipendenze", command: /osv-scanner --lockfile=package-lock.json }
+
+  pubblica:
+    executor: node
+    parameters:
+      ambiente: { type: enum, enum: [test, produzione] }
+      branch_pages: { type: string }
+    steps:
+      - installa
+      - run:
+          name: Client PostgreSQL e CLI Supabase
+          command: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null
+      - run:
+          name: Backup del database prima delle migrazioni
+          command: |
+            mkdir -p /tmp/backup
+            pg_dump "$SUPABASE_DB_URL" --schema=public --no-owner --format=custom -f /tmp/backup/pre-deploy.dump
+            ls -la /tmp/backup
+      - store_artifacts: { path: /tmp/backup, destination: backup-pre-deploy }
+      - run:
+          name: Migrazioni Supabase (solo quelle nuove)
+          command: npx --yes supabase@2 db push --db-url "$SUPABASE_DB_URL" --include-all
+      - run:
+          name: Pubblica API (Worker)
+          command: npx wrangler deploy --config apps/api/wrangler.toml --env << parameters.ambiente >>
+      - run:
+          name: Pubblica frontend (Pages)
+          command: |
+            npm run build:web
+            npx wrangler pages deploy dist/web --project-name officina-iodice --branch << parameters.branch_pages >> --commit-dirty=true
+      - run:
+          name: Controllo dopo la pubblicazione
+          command: curl -fsS "$API_BASE/api/salute" | tee /dev/stderr | grep -q '"ok":true'
+
+  backup-settimanale:
+    executor: node
+    steps:
+      - run:
+          name: Client PostgreSQL
+          command: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client gnupg >/dev/null
+      - run:
+          name: Copia del database di produzione, cifrata
+          command: |
+            test -n "$BACKUP_PASSPHRASE" || { echo "Manca BACKUP_PASSPHRASE nel contesto"; exit 1; }
+            mkdir -p /tmp/backup
+            F=/tmp/backup/officina-iodice-$(date +%F).dump
+            pg_dump "$SUPABASE_DB_URL" --no-owner --format=custom --schema=public --schema=auth -f "$F"
+            gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 -o "$F.gpg" "$F"
+            rm "$F"; ls -la /tmp/backup
+      - store_artifacts: { path: /tmp/backup, destination: backup-settimanale }
+
+workflows:
+  # Attivato da un "Trigger" programmato in CircleCI (Project Settings → Triggers) con parametro backup=true.
+  backup:
+    when: << pipeline.parameters.backup >>
+    jobs:
+      - backup-settimanale:
+          context: officina-produzione
+  controlli-e-pubblicazione:
+    when:
+      not: << pipeline.parameters.backup >>
+    jobs:
+      - lockfile
+      - qualita
+      - database
+      - e2e
+      - segreti
+      - semgrep
+      - osv
+      - pubblica:
+          name: pubblica-test
+          ambiente: test
+          branch_pages: test
+          context: officina-test
+          requires: [qualita, database, e2e, segreti, semgrep, osv]
+          filters: { branches: { only: develop } }
+      - approva-produzione:
+          type: approval
+          requires: [qualita, database, e2e, segreti, semgrep, osv]
+          filters: { branches: { only: main } }
+      - pubblica:
+          name: pubblica-produzione
+          ambiente: produzione
+          branch_pages: main
+          context: officina-produzione
+          requires: [approva-produzione]
+          filters: { branches: { only: main } }
